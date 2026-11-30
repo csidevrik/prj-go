@@ -23,6 +23,23 @@ Uso:
   hogar parlante vigilar           Mantiene el parlante conectado (lo usa el servicio)
 
   hogar tv                         Abre YouTube con el canal favorito
+  hogar panel                      Abre la pantalla de inicio (MasterChef, música, parlante...)
+  hogar panel servir               Servidor del panel (lo usa el servicio hogar-panel)
+
+  hogar serie                      Ve la serie (MasterChef) EN ORDEN: 01, 02, 03...
+                                   y sigue donde se quedó
+  hogar serie lista                Busca capítulos nuevos y muestra la lista en orden
+  hogar serie desde <N>            La próxima vez empieza en el capítulo N
+
+  hogar musica                     Lista las canciones por artista (José José, Julio Iglesias...)
+  hogar musica actualizar          Vuelve a buscar las canciones ahora
+
+  hogar alarma                     Lista las alarmas con voz
+  hogar alarma agregar HH:MM "mensaje"   Crea una alarma diaria que lee el mensaje
+  hogar alarma quitar <id>         Borra una alarma
+  hogar alarma probar <id>         La hace sonar ahora
+  hogar alarma decir "texto"       Prueba la voz
+
   hogar keyring                    Explica por qué aparece la pregunta del keyring
   hogar keyring sin-clave          Deja el llavero sin contraseña (no vuelve a preguntar)
 
@@ -74,6 +91,14 @@ func main() {
 		}
 	case "tv":
 		err = cmdTV(cfg)
+	case "musica", "música":
+		err = cmdMusica(cfg, args)
+	case "alarma", "alarmas":
+		err = cmdAlarma(cfg, args)
+	case "panel", "inicio":
+		err = cmdPanel(cfg, args)
+	case "serie", "masterchef":
+		err = cmdSerie(cfg, args)
 	case "keyring":
 		switch sub {
 		case "":

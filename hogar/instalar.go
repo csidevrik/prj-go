@@ -12,7 +12,7 @@ import (
 const serviceName = "hogar-parlante.service"
 
 // Entradas de autoarranque antiguas que hogar reemplaza.
-var antiguos = []string{"bt-connect.desktop", "unsion-launcher.desktop"}
+var antiguos = []string{"bt-connect.desktop", "unsion-launcher.desktop", "hogar-tv.desktop"}
 
 func home() string { h, _ := os.UserHomeDir(); return h }
 
@@ -21,7 +21,7 @@ func paths() (bin, svc, desktop, autostart, respaldo string) {
 	autostart = filepath.Join(h, ".config", "autostart")
 	return filepath.Join(h, ".local", "bin", "hogar"),
 		filepath.Join(h, ".config", "systemd", "user", serviceName),
-		filepath.Join(autostart, "hogar-tv.desktop"),
+		filepath.Join(autostart, "hogar-inicio.desktop"),
 		autostart,
 		filepath.Join(h, ".config", "hogar", "autostart-respaldo")
 }
@@ -97,24 +97,60 @@ WantedBy=default.target
 	userctl("restart", serviceName) // por si ya existía con un binario viejo
 	fmt.Println("✓ Servicio:", serviceName, "(activo y se inicia en cada sesión)")
 
-	// 3) YouTube al iniciar sesión
+	// 3) Servicio del panel (independiente del parlante y de los apagados)
+	svcPanel := filepath.Join(filepath.Dir(svc), servicioPanel)
+	unitPanel := fmt.Sprintf(`[Unit]
+Description=hogar: panel de inicio (http://%s)
+
+[Service]
+ExecStart=%s panel servir
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+`, direccionPanel, bin)
+	if err := os.WriteFile(svcPanel, []byte(unitPanel), 0o644); err != nil {
+		return err
+	}
+	userctl("daemon-reload")
+	if err := userctl("enable", "--now", servicioPanel); err != nil {
+		return err
+	}
+	userctl("restart", servicioPanel)
+	fmt.Println("✓ Servicio:", servicioPanel)
+
+	// 4) Al iniciar sesión: el panel (o YouTube directo, según la config)
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	que, nombre := "panel", "Inicio"
+	if !cfg.Panel.AbrirAlIniciar {
+		que, nombre = "tv", "Hogar TV"
+	}
 	os.MkdirAll(autostart, 0o755)
 	entry := fmt.Sprintf(`[Desktop Entry]
 Type=Application
-Name=Hogar TV
-Comment=Abre YouTube con el canal favorito al iniciar sesión
-Exec=%s tv
-Icon=video-television
+Name=%s
+Comment=Se abre al iniciar sesión
+Exec=%s %s
+Icon=user-home
 Terminal=false
 X-GNOME-Autostart-enabled=true
 X-GNOME-Autostart-Delay=5
-`, bin)
+`, nombre, bin, que)
 	if err := os.WriteFile(desktop, []byte(entry), 0o644); err != nil {
 		return err
 	}
 	fmt.Println("✓ Autoarranque:", desktop)
 
-	// 4) Retirar los lanzadores antiguos (se guardan, no se borran)
+	// 5) Ícono "Inicio" (menú de aplicaciones y escritorio)
+	if err := instalarIcono(bin); err != nil {
+		fmt.Println("⚠️  Ícono:", err)
+	}
+
+	// 6) Retirar los lanzadores antiguos (se guardan, no se borran)
 	for _, f := range antiguos {
 		src := filepath.Join(autostart, f)
 		if _, err := os.Stat(src); err == nil {
@@ -134,9 +170,14 @@ func cmdDesinstalar() error {
 	_ = bin
 	userctl("disable", "--now", serviceName)
 	os.Remove(svc)
+	userctl("disable", "--now", servicioPanel)
+	os.Remove(filepath.Join(filepath.Dir(svc), servicioPanel))
 	userctl("daemon-reload")
 	os.Remove(desktop)
-	fmt.Println("✓ Servicio y autoarranque de hogar eliminados")
+	for _, p := range rutasIcono(iconoInicio) {
+		os.Remove(p)
+	}
+	fmt.Println("✓ Servicio, autoarranque e ícono de hogar eliminados")
 	for _, f := range antiguos {
 		src := filepath.Join(respaldo, f)
 		if _, err := os.Stat(src); err == nil {
@@ -153,10 +194,12 @@ func autoarranqueEstado() {
 	_, _, desktop, autostart, _ := paths()
 	out, _ := exec.Command("systemctl", "--user", "is-active", serviceName).Output()
 	fmt.Printf("Servicio %s: %s\n", serviceName, strings.TrimSpace(string(out)))
-	if _, err := os.Stat(desktop); err == nil {
-		fmt.Println("YouTube al iniciar sesión: sí")
+	out, _ = exec.Command("systemctl", "--user", "is-active", servicioPanel).Output()
+	fmt.Printf("Servicio %s: %s\n", servicioPanel, strings.TrimSpace(string(out)))
+	if b, err := os.ReadFile(desktop); err == nil {
+		fmt.Println("Al iniciar sesión:", iniLinea(string(b), "Exec"))
 	} else {
-		fmt.Println("YouTube al iniciar sesión: no (ejecuta: hogar instalar)")
+		fmt.Println("Al iniciar sesión: nada (ejecuta: hogar instalar)")
 	}
 	for _, f := range antiguos {
 		if _, err := os.Stat(filepath.Join(autostart, f)); err == nil {
@@ -168,4 +211,55 @@ func autoarranqueEstado() {
 func servicioActivo() bool {
 	out, _ := exec.Command("systemctl", "--user", "is-active", serviceName).Output()
 	return strings.TrimSpace(string(out)) == "active"
+}
+
+const iconoInicio = "hogar-inicio.desktop"
+
+// Ícono de una versión anterior (abría solo MasterChef); el panel lo reemplaza.
+const iconoSerieViejo = "hogar-serie.desktop"
+
+// rutasIcono: menú de aplicaciones y, si existe, la carpeta Escritorio.
+func rutasIcono(nombre string) []string {
+	h := home()
+	r := []string{filepath.Join(h, ".local", "share", "applications", nombre)}
+	for _, d := range []string{"Escritorio", "Desktop"} {
+		if st, err := os.Stat(filepath.Join(h, d)); err == nil && st.IsDir() {
+			r = append(r, filepath.Join(h, d, nombre))
+		}
+	}
+	return r
+}
+
+func instalarIcono(bin string) error {
+	for _, p := range rutasIcono(iconoSerieViejo) {
+		os.Remove(p)
+	}
+	entry := fmt.Sprintf(`[Desktop Entry]
+Type=Application
+Name=Inicio
+Comment=MasterChef, música y el parlante, en una sola pantalla
+Exec=%s panel
+Icon=user-home
+Terminal=false
+Categories=AudioVideo;
+`, bin)
+	for _, p := range rutasIcono(iconoInicio) {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(entry), 0o755); err != nil {
+			return err
+		}
+		// GNOME pide "permitir ejecutar" a los íconos del escritorio.
+		exec.Command("gio", "set", p, "metadata::trusted", "true").Run()
+	}
+	fmt.Println("✓ Ícono \"Inicio\" en el menú de aplicaciones")
+	return nil
+}
+
+func iniLinea(contenido, clave string) string {
+	for _, l := range strings.Split(contenido, "\n") {
+		if v, ok := strings.CutPrefix(l, clave+"="); ok {
+			return v
+		}
+	}
+	return ""
 }

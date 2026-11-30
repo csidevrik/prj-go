@@ -15,11 +15,11 @@ func TestMarcarSalidaNormal(t *testing.T) {
 	dir := filepath.Join(h, ".config", "google-chrome", "Profile 2")
 	os.MkdirAll(dir, 0o755)
 	p := filepath.Join(dir, "Preferences")
-	os.WriteFile(p, []byte(`{"profile":{"exit_type":"Crashed","name":"Elvia"},"otro":{"x":1}}`), 0o600)
+	os.WriteFile(p, []byte(`{"profile":{"exit_type":"Crashed","name":"Usuaria"},"otro":{"x":1}}`), 0o600)
 	marcarSalidaNormal("Profile 2")
 	b, _ := os.ReadFile(p)
 	s := string(b)
-	for _, want := range []string{`"exit_type":"Normal"`, `"exited_cleanly":true`, `"name":"Elvia"`, `"x":1`} {
+	for _, want := range []string{`"exit_type":"Normal"`, `"exited_cleanly":true`, `"name":"Usuaria"`, `"x":1`} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("falta %s en %s", want, s)
 		}
@@ -43,7 +43,7 @@ func TestURLReproductor(t *testing.T) {
 
 func TestPaginaTV(t *testing.T) {
 	rec := httptest.NewRecorder()
-	paginaTV(`https://www.youtube.com/embed/x?a=1&b="2"`).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	paginaTV(`https://www.youtube.com/embed/x?a=1&b="2"`, "").ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	body := rec.Body.String()
 	if !strings.Contains(body, `src="https://www.youtube.com/embed/x?a=1&amp;b=%222%22"`) || !strings.Contains(body, marcaTV) {
 		t.Fatalf("página inesperada: %s", body)

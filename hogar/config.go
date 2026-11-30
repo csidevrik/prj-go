@@ -31,6 +31,43 @@ type Config struct {
 		// cerrar la sesión de Google del perfil una vez). Ver "hogar keyring".
 		SinKeyring bool `json:"sin_keyring"`
 	} `json:"tv"`
+
+	// Serie que se ve en orden de capítulos ("hogar serie").
+	Serie struct {
+		Nombre  string `json:"nombre"`
+		CanalID string `json:"canal_id"`
+		// Solo capítulos de esta temporada (0 = todas).
+		Temporada int `json:"temporada"`
+		// Videos cuyo título contenga alguno de estos textos se ignoran.
+		Excluir []string `json:"excluir"`
+	} `json:"serie"`
+
+	// Pantalla de inicio ("hogar panel").
+	Panel struct {
+		Nombre       string `json:"nombre"`        // a quién saluda
+		TituloMusica string `json:"titulo_musica"` // tarjeta que abre tv.url
+		// true = al iniciar sesión se abre el panel; false = directo tv.url.
+		AbrirAlIniciar bool `json:"abrir_al_iniciar"`
+	} `json:"panel"`
+
+	// Música por artista ("hogar musica"): canciones de sus canales oficiales.
+	Musica struct {
+		Artistas []Artista `json:"artistas"`
+		// Enlace a una lista de reproducción de SU cuenta de YouTube (opcional).
+		ListaYouTube string `json:"lista_youtube"`
+	} `json:"musica"`
+
+	// Cómo suenan las alarmas ("hogar alarma"). Las alarmas en sí están en
+	// alarmas.json y se manejan desde el panel.
+	Alarmas struct {
+		Voz                string `json:"voz"`       // voz de espeak-ng
+		Velocidad          int    `json:"velocidad"` // palabras por minuto
+		LecturasPorAviso   int    `json:"lecturas_por_aviso"`
+		Repeticiones       int    `json:"repeticiones"` // si no confirma
+		MinutosEntreAvisos int    `json:"minutos_entre_avisos"`
+		ColorLuz           string `json:"color_luz"`    // luz de alerta, p. ej. "#9141ac"
+		LuzSegundos        int    `json:"luz_segundos"` // cuánto pulsa en cada aviso
+	} `json:"alarmas"`
 }
 
 func defaultConfig() *Config {
@@ -41,6 +78,24 @@ func defaultConfig() *Config {
 	c.TV.URL = "https://www.youtube.com/watch?v=LJaSBWHvOd0&list=PLwtmRZw8oM40isWfAIltx-0aH0_phi4QO"
 	c.TV.Perfil = "Profile 2"
 	c.TV.EsperarParlanteSeg = 30
+	c.Serie.Nombre = "MasterChef Ecuador"
+	c.Serie.CanalID = "UCrL_oQsZTxxVcwBBrS1fVlw" // @MasterChefEcuador
+	c.Serie.Temporada = 5
+	c.Serie.Excluir = []string{"celebrity", "mejores momentos"}
+	c.Panel.Nombre = "" // a quién saluda; se pone en config.json
+	c.Panel.TituloMusica = "Mi música"
+	c.Panel.AbrirAlIniciar = true
+	c.Musica.Artistas = []Artista{
+		{Nombre: "José José", CanalID: "UCSPwNgHHyAtHanVaGN2LLWA"},
+		{Nombre: "Julio Iglesias", CanalID: "UCRdbdzGS_oGvT1CttIUzPFA"},
+	}
+	c.Alarmas.Voz = "es-419"
+	c.Alarmas.Velocidad = 135
+	c.Alarmas.LecturasPorAviso = 2
+	c.Alarmas.Repeticiones = 3
+	c.Alarmas.MinutosEntreAvisos = 5
+	c.Alarmas.ColorLuz = "#9141ac" // púrpura de GNOME
+	c.Alarmas.LuzSegundos = 90
 	return c
 }
 
@@ -69,6 +124,23 @@ func loadConfig() (*Config, error) {
 	}
 	if err := json.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("config inválida en %s: %w", p, err)
+	}
+	// Configuración de una versión anterior: guardarla con las secciones nuevas
+	// para que se vean y se puedan editar.
+	if (!bytes.Contains(data, []byte(`"serie"`)) || !bytes.Contains(data, []byte(`"panel"`)) || !bytes.Contains(data, []byte(`"alarmas"`)) || !bytes.Contains(data, []byte(`"musica"`))) && os.Geteuid() != 0 {
+		_ = saveConfig(cfg)
+	}
+	if cfg.Alarmas.LecturasPorAviso < 1 {
+		cfg.Alarmas.LecturasPorAviso = 1
+	}
+	if cfg.Alarmas.ColorLuz == "" {
+		cfg.Alarmas.ColorLuz = "#9141ac"
+	}
+	if cfg.Alarmas.LuzSegundos <= 0 {
+		cfg.Alarmas.LuzSegundos = 90
+	}
+	if cfg.Alarmas.MinutosEntreAvisos < 1 {
+		cfg.Alarmas.MinutosEntreAvisos = 1
 	}
 	if cfg.Parlante.IntervaloSeg < 5 {
 		cfg.Parlante.IntervaloSeg = 5

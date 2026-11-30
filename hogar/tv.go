@@ -61,13 +61,17 @@ func marcarSalidaNormal(perfil string) {
 }
 
 func cmdTV(cfg *Config) error {
-	log.SetFlags(log.Ltime)
-	chrome, err := findChrome()
-	if err != nil {
-		return err
+	if cfg.TV.PantallaCompleta {
+		// YouTube no deja abrir su reproductor directo (Error 153): tiene que
+		// ir dentro de una página web. hogar sirve esa página en localhost y
+		// Chrome la muestra a pantalla completa: el video ocupa toda la pantalla.
+		return abrirPagina(cfg, direccionTV, marcaTV, paginaTV(urlReproductor(cfg.TV.URL), ""), cfg.TV.URL)
 	}
+	return abrirChrome(cfg, cfg.TV.URL, nil)
+}
 
-	// Esperar al parlante para que el sonido salga por él desde el principio.
+// esperarParlante espera al parlante para que el sonido salga por él desde el principio.
+func esperarParlante(cfg *Config) {
 	if s := cfg.TV.EsperarParlanteSeg; s > 0 && !btAudioOK(cfg) {
 		log.Printf("⏳ Esperando hasta %ds al parlante...", s)
 		limite := time.Now().Add(time.Duration(s) * time.Second)
@@ -75,7 +79,32 @@ func cmdTV(cfg *Config) error {
 			time.Sleep(2 * time.Second)
 		}
 	}
+}
 
+// abrirPagina sirve h en dir (localhost) y la abre en Chrome a pantalla
+// completa. Sigue sirviendo mientras Chrome esté abierto.
+func abrirPagina(cfg *Config, dir, marca string, h http.Handler, que string) error {
+	ln, err := net.Listen("tcp", dir)
+	if err != nil && !servidorActivo(dir, marca) {
+		return fmt.Errorf("no puedo abrir el puerto %s para el reproductor: %w", dir, err)
+	}
+	if ln != nil {
+		srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+		go srv.Serve(ln)
+	}
+	log.Printf("📺 Abriendo %s", que)
+	return abrirChrome(cfg, "http://"+dir+"/", ln)
+}
+
+// abrirChrome abre destino en el perfil configurado. Con ln != nil (página
+// local a pantalla completa) espera a que Chrome se cierre.
+func abrirChrome(cfg *Config, destino string, ln net.Listener) error {
+	log.SetFlags(log.Ltime)
+	chrome, err := findChrome()
+	if err != nil {
+		return err
+	}
+	esperarParlante(cfg)
 	marcarSalidaNormal(cfg.TV.Perfil)
 
 	args := []string{
@@ -85,31 +114,17 @@ func cmdTV(cfg *Config) error {
 		"--no-default-browser-check",
 		"--autoplay-policy=no-user-gesture-required",
 	}
-	destino := cfg.TV.URL
-	var ln net.Listener
-	if cfg.TV.PantallaCompleta {
-		// YouTube no deja abrir su reproductor directo (Error 153): tiene que
-		// ir dentro de una página web. hogar sirve esa página en localhost y
-		// Chrome la muestra a pantalla completa: el video ocupa toda la pantalla.
+	if ln != nil {
 		args = append(args, "--start-fullscreen")
-		destino = "http://" + direccionTV + "/"
-		ln, err = net.Listen("tcp", direccionTV)
-		if err != nil && !servidorTVActivo() {
-			return fmt.Errorf("no puedo abrir el puerto %s para el reproductor: %w", direccionTV, err)
-		}
-		if ln != nil {
-			srv := &http.Server{Handler: paginaTV(urlReproductor(cfg.TV.URL)), ReadHeaderTimeout: 10 * time.Second}
-			go srv.Serve(ln)
-		}
 	} else {
 		args = append(args, "--start-maximized")
+		log.Printf("📺 Abriendo %s", destino)
 	}
 	if cfg.TV.SinKeyring {
 		args = append(args, "--password-store=basic")
 	}
 	args = append(args, destino)
 
-	log.Printf("📺 Abriendo %s (%s)", destino, cfg.TV.URL)
 	cmd := exec.Command(chrome, args...)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("no se pudo abrir Chrome: %w", err)
@@ -140,12 +155,55 @@ var plantillaTV = template.Must(template.New("tv").Parse(`<!doctype html>
 <meta name="generator" content="` + marcaTV + `">
 <title>TV</title>
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
-iframe{border:0;width:100vw;height:100vh;display:block}</style></head>
-<body><iframe src="{{.}}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+iframe{border:0;width:100vw;height:100vh;display:block}
+` + estiloVolver + `</style></head>
+<body>{{if .Volver}}<a id="volver" href="{{.Volver}}">← Volver</a>
+<script>/* pausar la música (necesita enablejsapi=1 en el enlace) */
+window.pausarVideo=function(){var f=document.querySelector('iframe');f&&f.contentWindow.postMessage(
+  '{"event":"command","func":"pauseVideo","args":[]}','*')};</script>` + avisoAlarmaHTML + `{{end}}<iframe src="{{.Embed}}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
  allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>
 `))
 
-func paginaTV(embed string) http.Handler {
+// avisoAlarmaHTML: dentro de los reproductores del panel, si suena una alarma
+// pausa el video (window.pausarVideo) y muestra el aviso con la luz de alerta.
+const avisoAlarmaHTML = `<style>
+#alerta{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;
+justify-content:center;gap:4vh;background:rgba(10,0,20,.8);color:#fff;text-align:center;
+font-family:'Adwaita Sans',Cantarell,sans-serif;padding:4vw}
+#alerta[hidden]{display:none}
+#alerta-luz{position:fixed;inset:0;pointer-events:none;opacity:0;
+box-shadow:inset 0 0 14vw 5vw var(--luz,#9141ac)}
+#alerta-luz.latido{animation:latido 1.6s ease-in-out infinite}
+#alerta-luz.calma{opacity:.45}
+@keyframes latido{0%,100%{opacity:.2}50%{opacity:1}}
+#alerta-campana{font-size:clamp(60px,9vw,140px)}
+#alerta-msg{font-weight:800;font-size:clamp(28px,4vw,64px);line-height:1.25;max-width:30ch;margin:0}
+#alerta-ok{font-family:inherit;font-weight:800;font-size:clamp(24px,3vw,48px);color:#fff;background:#2ec27e;border:0;
+border-radius:18px;padding:.5em 1.2em;cursor:pointer;position:relative}
+</style>
+<div id="alerta" hidden><div id="alerta-luz"></div><div id="alerta-campana">⏰</div>
+<p id="alerta-msg"></p><button id="alerta-ok">✓ Sí, ya lo hice</button></div>
+<script>(function(){
+var el=document.getElementById('alerta'),luz=document.getElementById('alerta-luz'),
+    msg=document.getElementById('alerta-msg'),ok=document.getElementById('alerta-ok'),aviso=0;
+ok.onclick=function(){ok.disabled=true;fetch('/api/alarma/confirmar',{method:'POST'})
+  .catch(function(){}).then(function(){el.hidden=true;ok.disabled=false})};
+function revisar(){fetch('/api/alarma',{cache:'no-store'}).then(function(r){return r.json()}).then(function(a){
+  if(!a||!a.mensaje){el.hidden=true;aviso=0;return}
+  msg.textContent=a.mensaje;el.hidden=false;
+  if(a.aviso!==aviso){aviso=a.aviso;if(window.pausarVideo)window.pausarVideo()}
+  var t=(Date.now()-Date.parse(a.ultimo_aviso||a.desde))/1000;
+  luz.style.setProperty('--luz',a.color||'#9141ac');
+  luz.className=!a.luz?'':(t<a.luz_segundos?'latido':'calma');
+}).catch(function(){})}
+setInterval(revisar,2000);revisar();})();</script>`
+
+// estiloVolver: botón grande y visible para regresar al panel.
+const estiloVolver = `#volver{position:fixed;top:2vh;right:2vw;z-index:9;font:700 clamp(18px,2vw,32px) sans-serif;
+color:#fff;background:rgba(0,0,0,.65);border:2px solid rgba(255,255,255,.5);border-radius:14px;
+padding:.5em 1.1em;text-decoration:none}#volver:hover{background:#3584e4}`
+
+func paginaTV(embed, volver string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
@@ -153,20 +211,20 @@ func paginaTV(embed string) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		plantillaTV.Execute(w, embed)
+		plantillaTV.Execute(w, struct{ Embed, Volver string }{embed, volver})
 	})
 }
 
-// servidorTVActivo: ¿otro "hogar tv" ya está sirviendo la página?
-func servidorTVActivo() bool {
+// servidorActivo: ¿otro hogar ya está sirviendo la página en dir?
+func servidorActivo(dir, marca string) bool {
 	c := http.Client{Timeout: 3 * time.Second}
-	r, err := c.Get("http://" + direccionTV + "/")
+	r, err := c.Get("http://" + dir + "/")
 	if err != nil {
 		return false
 	}
 	defer r.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
-	return strings.Contains(string(b), marcaTV)
+	return strings.Contains(string(b), marca)
 }
 
 func cmdKeyring() error {
