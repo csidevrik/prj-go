@@ -23,7 +23,7 @@ func main() {
 	}
 
 	log.Println("=== 📺 Unsion Launcher INICIADO ===")
-	fmt.Println("=== 📺 Unsion Launcher para Mamá Elvia ===")
+	fmt.Println("=== 📺 Unsion Launcher para Mamá ===")
 
 	// Log de variables de entorno
 	log.Printf("DISPLAY: %s\n", os.Getenv("DISPLAY"))
@@ -76,7 +76,7 @@ func main() {
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 
-	fmt.Printf("🚀 Iniciando Chrome con perfil de Elvia (%s)\n", profileDirectory)
+	fmt.Printf("🚀 Iniciando Chrome con el perfil de Mamá (%s)\n", profileDirectory)
 	fmt.Printf("📺 Abriendo: %s\n", unsionURL)
 	log.Printf("Ejecutando comando...\n")
 
