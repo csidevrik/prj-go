@@ -375,6 +375,33 @@ function onYouTubeIframeAPIReady(){
   },15000);
 }
 window.pausarVideo=function(){if(player&&player.pauseVideo)player.pauseVideo()};
+/* Control remoto (tablet): consulta las órdenes y cuenta qué está sonando.
+   Solo funciona dentro del panel; en "hogar serie" suelto las rutas no existen. */
+var ultSeq=null;
+function reportar(){
+  if(!player||!player.getPlayerState||!eps[i])return;
+  var s=player.getPlayerState();
+  fetch('/api/control/reproductor',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({capitulo:eps[i].capitulo,titulo:eps[i].titulo,
+      estado:s===1?'reproduciendo':s===2?'pausa':s===0?'fin':'cargando',
+      segundo:Math.floor(player.getCurrentTime()||0),duracion:Math.floor(player.getDuration()||0)})}).catch(function(){})}
+function ejecutar(o){
+  if(o.orden==='capitulo'){location.reload();return}
+  if(!player||!player.playVideo)return;
+  var t=player.getCurrentTime()||0;
+  switch(o.orden){
+    case 'play':player.playVideo();break;
+    case 'pausa':player.pauseVideo();break;
+    case 'adelantar':player.seekTo(t+30,true);break;
+    case 'retroceder':player.seekTo(Math.max(0,t-15),true);break;
+    case 'siguiente':if(i+1<eps.length){i++;player.loadVideoById(eps[i].id);cartel('Capítulo '+eps[i].capitulo)}break;
+    case 'anterior':if(i>0){i--;player.loadVideoById(eps[i].id);cartel('Capítulo '+eps[i].capitulo)}break;
+  }
+  setTimeout(reportar,800)}
+setInterval(function(){fetch('/api/control/orden',{cache:'no-store'}).then(function(r){return r.ok?r.json():null})
+  .then(function(o){if(!o)return;if(ultSeq===null){ultSeq=o.seq;return}
+    if(o.seq!==ultSeq){ultSeq=o.seq;ejecutar(o)}}).catch(function(){})},1500);
+setInterval(reportar,5000);
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body></html>

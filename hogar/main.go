@@ -51,6 +51,10 @@ Uso:
   hogar tareas apagar HH:MM [min]  Programa un apagado diario, avisando [min] minutos antes (sudo)
   hogar tareas quitar <nombre>     Quita una tarea programada              (sudo)
 
+  hogar remoto                     Control remoto desde la tablet: estado, dirección y PIN
+  hogar remoto activar|desactivar  Lo enciende o lo apaga (escucha en la red de la casa)
+  hogar remoto pin                 Cambia el PIN
+
   hogar config                     Muestra la ruta y el contenido de la configuración
 `
 
@@ -132,6 +136,8 @@ func main() {
 		default:
 			err = unknown("tareas " + sub)
 		}
+	case "remoto", "control":
+		err = cmdRemoto(cfg, args)
 	case "config":
 		err = cmdConfig(cfg)
 	case "help", "ayuda", "-h", "--help":

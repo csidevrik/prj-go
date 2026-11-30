@@ -68,6 +68,14 @@ type Config struct {
 		ColorLuz           string `json:"color_luz"`    // luz de alerta, p. ej. "#9141ac"
 		LuzSegundos        int    `json:"luz_segundos"` // cuánto pulsa en cada aviso
 	} `json:"alarmas"`
+
+	// Control remoto desde la tablet u otro equipo de la casa ("hogar remoto").
+	// Escucha en la red local y pide el PIN; apagado por defecto.
+	Remoto struct {
+		Activo    bool   `json:"activo"`
+		Direccion string `json:"direccion"` // p. ej. ":8771" (todas las interfaces)
+		PIN       string `json:"pin"`
+	} `json:"remoto"`
 }
 
 func defaultConfig() *Config {
@@ -96,6 +104,7 @@ func defaultConfig() *Config {
 	c.Alarmas.MinutosEntreAvisos = 5
 	c.Alarmas.ColorLuz = "#9141ac" // púrpura de GNOME
 	c.Alarmas.LuzSegundos = 90
+	c.Remoto.Direccion = ":8771"
 	return c
 }
 
@@ -127,7 +136,7 @@ func loadConfig() (*Config, error) {
 	}
 	// Configuración de una versión anterior: guardarla con las secciones nuevas
 	// para que se vean y se puedan editar.
-	if (!bytes.Contains(data, []byte(`"serie"`)) || !bytes.Contains(data, []byte(`"panel"`)) || !bytes.Contains(data, []byte(`"alarmas"`)) || !bytes.Contains(data, []byte(`"musica"`))) && os.Geteuid() != 0 {
+	if (!bytes.Contains(data, []byte(`"serie"`)) || !bytes.Contains(data, []byte(`"panel"`)) || !bytes.Contains(data, []byte(`"alarmas"`)) || !bytes.Contains(data, []byte(`"musica"`)) || !bytes.Contains(data, []byte(`"remoto"`))) && os.Geteuid() != 0 {
 		_ = saveConfig(cfg)
 	}
 	if cfg.Alarmas.LecturasPorAviso < 1 {
@@ -141,6 +150,9 @@ func loadConfig() (*Config, error) {
 	}
 	if cfg.Alarmas.MinutosEntreAvisos < 1 {
 		cfg.Alarmas.MinutosEntreAvisos = 1
+	}
+	if cfg.Remoto.Direccion == "" {
+		cfg.Remoto.Direccion = ":8771"
 	}
 	if cfg.Parlante.IntervaloSeg < 5 {
 		cfg.Parlante.IntervaloSeg = 5
@@ -160,7 +172,11 @@ func saveConfig(cfg *Config) error {
 	if err := enc.Encode(cfg); err != nil {
 		return err
 	}
-	return os.WriteFile(p, buf.Bytes(), 0o644)
+	// 0600: guarda el PIN del control remoto.
+	if err := os.WriteFile(p, buf.Bytes(), 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(p, 0o600)
 }
 
 func cmdConfig(cfg *Config) error {

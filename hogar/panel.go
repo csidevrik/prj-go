@@ -314,6 +314,9 @@ func manejadorPanel(cfg *Config) http.Handler {
 		responderErr(w, elegirCapitulo(cfg, n))
 	}))
 
+	// Órdenes de la tablet para el reproductor de la serie (ver control.go).
+	rutasReproductor(mux)
+
 	mux.HandleFunc("GET /api/estado", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -370,6 +373,7 @@ func panelServir(cfg *Config) error {
 		}
 	}()
 	log.Printf("Panel en http://%s/", direccionPanel)
+	remotoServir(cfg)
 	srv := &http.Server{Handler: manejadorPanel(cfg), ReadHeaderTimeout: 10 * time.Second}
 	return srv.Serve(ln)
 }
