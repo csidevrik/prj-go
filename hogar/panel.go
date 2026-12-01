@@ -48,7 +48,8 @@ type estadoPanel struct {
 	Musica struct {
 		Titulo string `json:"titulo"`
 	} `json:"musica"`
-	Parlante struct {
+	Programas []programaPanel `json:"programas"`
+	Parlante  struct {
 		Nombre    string `json:"nombre"`
 		Conectado bool   `json:"conectado"`
 	} `json:"parlante"`
@@ -110,6 +111,7 @@ func leerEstadoPanel(cfg *Config) estadoPanel {
 			p.Serie.Estado = "seguir"
 		}
 	}
+	p.Programas = programasPanel(cfg)
 	p.Apagado = proximoApagado(time.Now())
 	p.MusicaPanel.Titulo = cfg.Panel.TituloMusica
 	p.MusicaPanel.ListaCuenta = cfg.Musica.ListaYouTube != ""
@@ -191,6 +193,8 @@ func manejadorPanel(cfg *Config) http.Handler {
 	mux.Handle("/", http.FileServerFS(web))
 
 	mux.Handle("/serie/", http.StripPrefix("/serie", paginaSerie(cfg, "/")))
+	// Otros programas: /programa/la-voz-kids/, /programa/unsion-noticias/...
+	mux.Handle("/programa/", http.StripPrefix("/programa", manejadorProgramas(cfg, "/")))
 	// Canciones por artista (/musica/jose-jose/, /musica/todos/) y la lista
 	// de su cuenta de YouTube (/musica/cuenta/), si está configurada.
 	mux.Handle("/musica/", http.StripPrefix("/musica", paginaMusica(cfg, "/")))
@@ -366,6 +370,7 @@ func panelServir(cfg *Config) error {
 			if err := actualizarSerie(cfg); err != nil {
 				log.Println("⚠️  Serie:", err)
 			}
+			actualizarProgramas(cfg)
 			if err := actualizarMusica(cfg, false); err != nil {
 				log.Println("⚠️  Música:", err)
 			}

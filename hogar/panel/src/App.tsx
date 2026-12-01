@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { accion, leerAlarmaSonando, leerEstado, type AlarmaSonando, type Estado } from './api'
+import { accion, diaNoticiero, leerAlarmaSonando, leerEstado, type AlarmaSonando, type Estado, type Programa } from './api'
 import { VistaAlarmas } from './Alarmas'
 
-type Vista = 'inicio' | 'capitulos' | 'alarmas' | 'musica'
+type Vista = 'inicio' | 'capitulos' | 'alarmas' | 'musica' | `programa:${string}`
 
 function saludo(h: number) {
   if (h < 12) return 'Buenos días'
@@ -70,6 +70,10 @@ export function App() {
   if (estado && vista === 'musica') {
     return <VistaMusica musica={estado.musica_panel} alVolver={() => setVista('inicio')} />
   }
+  if (estado && vista.startsWith('programa:')) {
+    const p = estado.programas?.find((x) => `programa:${x.id}` === vista)
+    if (p) return <VistaPrograma programa={p} alVolver={() => setVista('inicio')} />
+  }
   if (estado && vista === 'alarmas') {
     return <VistaAlarmas alarmas={estado.alarmas} alCambiar={refrescar} alVolver={() => setVista('inicio')} />
   }
@@ -95,6 +99,9 @@ export function App() {
         <>
           <section className="mosaico">
             <TarjetaSerie serie={estado.serie} alElegir={() => setVista('capitulos')} />
+            {(estado.programas ?? []).map((p) => (
+              <TarjetaPrograma key={p.id} programa={p} alElegir={() => setVista(`programa:${p.id}`)} />
+            ))}
             <button className="tarjeta tarjeta-boton" onClick={() => setVista('musica')}>
               <span className="icono" aria-hidden>🎵</span>
               <span className="titulo">{estado.musica_panel.titulo}</span>
@@ -203,6 +210,97 @@ function TarjetaSerie({ serie, alElegir }: { serie: Estado['serie']; alElegir: (
         </button>
       )}
     </div>
+  )
+}
+
+const rutaPrograma = (p: Programa) => `/programa/${encodeURIComponent(p.id)}/`
+
+function TarjetaPrograma({ programa: p, alElegir }: { programa: Programa; alElegir: () => void }) {
+  let detalle: string
+  let extra: string
+  let puedeVer = true
+  if (p.tipo === 'noticiero') {
+    const e = p.emisiones?.[0]
+    puedeVer = !!e
+    detalle = !e ? 'Buscando noticieros…' : `${diaNoticiero(e.fecha)} · ${e.nombre}${e.visto ? ' ✓' : ''}`
+    extra = 'Ver otro noticiero ›'
+  } else {
+    const parte = p.partes?.[p.parte]
+    puedeVer = !!p.partes?.length
+    detalle = !parte
+      ? 'Preparando…'
+      : p.fin
+        ? 'Ya viste todo ✓ · Ver de nuevo'
+        : p.seguir
+          ? `Seguir viendo · ${parte.titulo}`
+          : `Empezar · ${parte.titulo}`
+    extra = 'Elegir otra parte ›'
+  }
+  return (
+    <div className="tarjeta destacada compuesta">
+      <a className={`tarjeta-principal${puedeVer ? '' : ' apagada'}`} href={puedeVer ? rutaPrograma(p) : undefined}>
+        <span className="icono" aria-hidden>{p.icono}</span>
+        <span className="titulo">{p.nombre}</span>
+        <span className="detalle">
+          {detalle}
+          {puedeVer && <span className="play"> ▶</span>}
+        </span>
+      </a>
+      {puedeVer && (
+        <button className="tarjeta-extra" onClick={alElegir}>
+          {extra}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function VistaPrograma({ programa: p, alVolver }: { programa: Programa; alVolver: () => void }) {
+  const base = rutaPrograma(p)
+  return (
+    <main className="pagina">
+      <header className="barra">
+        <button className="boton" onClick={alVolver}>← Volver</button>
+        <h1>{p.nombre}</h1>
+      </header>
+      {p.tipo === 'noticiero' ? (
+        <>
+          <p className="ayuda">Toca el noticiero que quieres ver. El primero es el más reciente.</p>
+          <section className="lista">
+            {(p.emisiones ?? []).map((e, i) => (
+              <a key={e.id} className={`fila fila-boton${i === 0 ? ' resaltada' : ''}`} href={`${base}?v=${encodeURIComponent(e.id)}`}>
+                <span className="icono-fila" aria-hidden>📰</span>
+                <span className="etiqueta">
+                  {diaNoticiero(e.fecha)}
+                  <span className="sub">{e.nombre}</span>
+                </span>
+                <span className={`valor${e.visto ? ' ok' : ''}`}>
+                  {e.empezada ? 'A medias ▶' : e.visto ? 'Visto ✓' : i === 0 ? 'El más nuevo ▶' : ''}
+                </span>
+              </a>
+            ))}
+          </section>
+        </>
+      ) : (
+        <>
+          <p className="ayuda">Toca la parte desde donde quieres ver. Después siguen las demás en orden.</p>
+          <section className="lista">
+            {(p.partes ?? []).map((x, i) => (
+              <a key={i} className={`fila fila-boton${x.actual ? ' resaltada' : ''}`} href={x.actual ? base : `${base}?lista=${i}`}>
+                <span className="numero">{i + 1}</span>
+                <span className="etiqueta">
+                  {x.titulo}
+                  {x.total > 0 && <span className="sub">{x.total} videos</span>}
+                </span>
+                <span className={`valor${x.vista ? ' ok' : ''}`}>
+                  {x.actual ? (p.seguir ? `Vas en el video ${p.video} ▶` : 'Empezar ▶') : x.vista ? 'Visto ✓' : ''}
+                </span>
+              </a>
+            ))}
+          </section>
+        </>
+      )}
+    </main>
   )
 }
 

@@ -387,6 +387,7 @@ function reportar(){
       segundo:Math.floor(player.getCurrentTime()||0),duracion:Math.floor(player.getDuration()||0)})}).catch(function(){})}
 function ejecutar(o){
   if(o.orden==='capitulo'){location.reload();return}
+  if(o.orden==='ir'&&o.ruta){if(o.ruta!==location.pathname+location.search)location.href=o.ruta;return}
   if(!player||!player.playVideo)return;
   var t=player.getCurrentTime()||0;
   switch(o.orden){

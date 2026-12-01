@@ -158,9 +158,9 @@ func TestRemotoEstadoDelReproductor(t *testing.T) {
 func TestRemotoVerSerieYVolumen(t *testing.T) {
 	cfg := cfgRemoto(t)
 	abiertas := 0
-	antes := abrirSerieEnPC
-	abrirSerieEnPC = func(*Config) error { abiertas++; return nil }
-	defer func() { abrirSerieEnPC = antes }()
+	antes := abrirEnPC
+	abrirEnPC = func(*Config, string) error { abiertas++; return nil }
+	defer func() { abrirEnPC = antes }()
 
 	h := manejadorRemoto(cfg)
 	if rec := pedir(h, "POST", "/api/remoto/ver-serie", "123456", ""); rec.Code != 204 || abiertas != 1 {
@@ -244,5 +244,56 @@ func TestReservarAperturaUnaSolaVentana(t *testing.T) {
 	cancelarApertura()
 	if !reservarApertura() {
 		t.Fatal("no deja reintentar después de un fallo")
+	}
+}
+
+func TestRemotoVerPrograma(t *testing.T) {
+	cfg := cfgRemoto(t)
+	var rutas []string
+	antes := abrirEnPC
+	abrirEnPC = func(_ *Config, ruta string) error { rutas = append(rutas, ruta); return nil }
+	defer func() { abrirEnPC = antes }()
+	h := manejadorRemoto(cfg)
+
+	// Nada abierto: abre Chrome en la página del programa.
+	if rec := pedir(h, "POST", "/api/remoto/ver", "123456", `{"que":"unsion-noticias"}`); rec.Code != 204 {
+		t.Fatalf("ver = %d %s", rec.Code, rec.Body)
+	}
+	if len(rutas) != 1 || rutas[0] != "/programa/unsion-noticias/" {
+		t.Fatalf("rutas = %v", rutas)
+	}
+	// Una emisión en particular (nada abierto todavía: abre en esa).
+	reiniciarControl()
+	if rec := pedir(h, "POST", "/api/remoto/ver", "123456", `{"que":"unsion-noticias","v":"qlcIKN6U36g"}`); rec.Code != 204 || rutas[len(rutas)-1] != "/programa/unsion-noticias/?v=qlcIKN6U36g" {
+		t.Fatalf("ver emisión = %d, rutas = %v", rec.Code, rutas)
+	}
+	reiniciarControl()
+	if rec := pedir(h, "POST", "/api/remoto/ver", "123456", `{"que":"la-voz-kids","lista":2}`); rec.Code != 204 || rutas[len(rutas)-1] != "/programa/la-voz-kids/?lista=2" {
+		t.Fatalf("ver parte = %d, rutas = %v", rec.Code, rutas)
+	}
+	rutas = rutas[:1]
+	reiniciarControl()
+	// Programa desconocido, ruta inventada o emisión rara: rechazado.
+	for _, c := range []string{`{"que":"../api/apagar"}`, `{"que":"otro"}`, `x`, `{"que":"unsion-noticias","v":"a&b=../x"}`} {
+		if rec := pedir(h, "POST", "/api/remoto/ver", "123456", c); rec.Code != 400 {
+			t.Errorf("ver %s = %d, quería 400", c, rec.Code)
+		}
+	}
+	// Con un reproductor abierto: no abre otra ventana, le manda "ir".
+	control.Lock()
+	control.visto = time.Now()
+	control.Unlock()
+	if rec := pedir(h, "POST", "/api/remoto/ver", "123456", `{"que":"serie"}`); rec.Code != 204 {
+		t.Fatalf("ver serie = %d", rec.Code)
+	}
+	control.Lock()
+	o := control.orden
+	control.Unlock()
+	if len(rutas) != 1 || o.Orden != "ir" || o.Ruta != "/serie/" {
+		t.Fatalf("orden = %+v, rutas = %v", o, rutas)
+	}
+	// La tablet no puede mandar "ir" con una ruta cualquiera.
+	if rec := pedir(h, "POST", "/api/remoto/orden", "123456", `{"orden":"ir","ruta":"/api/apagar"}`); rec.Code != 400 {
+		t.Errorf("orden ir = %d, quería 400", rec.Code)
 	}
 }

@@ -393,3 +393,4 @@ body {
 .archivo-otro { margin-right: auto; }
 
 .tarjeta-boton { border: 0; font: inherit; text-align: left; }
+a.fila-boton { text-decoration: none; }

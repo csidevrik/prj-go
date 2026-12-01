@@ -42,6 +42,10 @@ type Config struct {
 		Excluir []string `json:"excluir"`
 	} `json:"serie"`
 
+	// Otros programas de YouTube para el panel (ver programas.go): La Voz
+	// Kids, noticieros... Cada uno es una tarjeta en la pantalla de inicio.
+	Programas []Programa `json:"programas"`
+
 	// Pantalla de inicio ("hogar panel").
 	Panel struct {
 		Nombre       string `json:"nombre"`        // a quién saluda
@@ -90,6 +94,7 @@ func defaultConfig() *Config {
 	c.Serie.CanalID = "UCrL_oQsZTxxVcwBBrS1fVlw" // @MasterChefEcuador
 	c.Serie.Temporada = 5
 	c.Serie.Excluir = []string{"celebrity", "mejores momentos"}
+	c.Programas = programasPorDefecto()
 	c.Panel.Nombre = "" // a quién saluda; se pone en config.json
 	c.Panel.TituloMusica = "Mi música"
 	c.Panel.AbrirAlIniciar = true
@@ -136,7 +141,7 @@ func loadConfig() (*Config, error) {
 	}
 	// Configuración de una versión anterior: guardarla con las secciones nuevas
 	// para que se vean y se puedan editar.
-	if (!bytes.Contains(data, []byte(`"serie"`)) || !bytes.Contains(data, []byte(`"panel"`)) || !bytes.Contains(data, []byte(`"alarmas"`)) || !bytes.Contains(data, []byte(`"musica"`)) || !bytes.Contains(data, []byte(`"remoto"`))) && os.Geteuid() != 0 {
+	if (!bytes.Contains(data, []byte(`"serie"`)) || !bytes.Contains(data, []byte(`"panel"`)) || !bytes.Contains(data, []byte(`"alarmas"`)) || !bytes.Contains(data, []byte(`"musica"`)) || !bytes.Contains(data, []byte(`"remoto"`)) || !bytes.Contains(data, []byte(`"programas"`))) && os.Geteuid() != 0 {
 		_ = saveConfig(cfg)
 	}
 	if cfg.Alarmas.LecturasPorAviso < 1 {

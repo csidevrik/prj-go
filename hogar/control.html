@@ -25,13 +25,26 @@ button:disabled{opacity:.4}
 .f3{grid-template-columns:1fr 1.4fr 1fr}.f2{grid-template-columns:1fr 1fr}
 .grande{font-size:52px;padding:18px 0;line-height:1}
 .play{background:var(--acento);border-color:var(--acento);color:#fff}
-.ver{width:100%;margin-bottom:12px;background:var(--verde);border-color:var(--verde);color:#fff;font-size:28px;padding:22px}
+.progs{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
+.progs button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:16px 18px;font-size:22px}
+.progs button .ic{font-size:40px;line-height:1}
+.progs button small{font-size:16px;font-weight:600;color:var(--suave)}
+.progs button.en-tv{background:var(--verde);border-color:var(--verde);color:#fff}
+.progs button.en-tv small{color:#fff}
 .vol{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
 .vol span{font-size:26px;font-weight:800;min-width:90px;text-align:center}
 .caps{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;max-height:260px;overflow-y:auto}
 .caps button{font-size:20px;padding:12px 0;border-radius:14px}
 .caps .visto{color:var(--suave);opacity:.6}
 .caps .actual{background:var(--acento);border-color:var(--acento);color:#fff}
+.pestanas{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.pestanas button{font-size:17px;padding:10px 14px;border-radius:14px;white-space:nowrap;flex:none}
+.pestanas .sel{background:var(--acento);border-color:var(--acento);color:#fff}
+.filas{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto}
+.filas button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;font-size:19px;padding:14px 16px;border-radius:14px}
+.filas button small{font-size:15px;font-weight:600;color:var(--suave);white-space:nowrap}
+.filas .actual{border-color:var(--acento);border-width:3px}
+.filas .visto{opacity:.65}
 .info{display:flex;justify-content:space-between;font-size:17px;color:var(--suave);gap:10px;flex-wrap:wrap}
 #msg{position:fixed;left:16px;right:16px;bottom:16px;background:#000c;color:#fff;font-size:20px;padding:14px 18px;border-radius:14px;
   text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
@@ -56,7 +69,8 @@ button:disabled{opacity:.4}
   <div class="barra"><div id="progreso"></div></div>
 </div>
 
-<button class="ver" id="ver" hidden>📺 Ver la serie</button>
+<p class="ahora" style="margin:0 0 8px">¿Qué quieres ver en la TV?</p>
+<div class="progs" id="progs"></div>
 
 <div id="mandos">
   <div class="fila f3">
@@ -77,8 +91,10 @@ button:disabled{opacity:.4}
 </div>
 
 <div class="tarjeta">
-  <p class="ahora" style="margin-bottom:10px">Elegir capítulo</p>
+  <p class="ahora" style="margin-bottom:10px">Elegir qué ver</p>
+  <div class="pestanas" id="pestanas"></div>
   <div class="caps" id="caps"></div>
+  <div class="filas" id="filas" hidden></div>
 </div>
 
 <div class="info"><span id="parlante"></span><span id="apagado"></span></div>
@@ -102,7 +118,7 @@ button:disabled{opacity:.4}
 var $ = function (id) { return document.getElementById(id) };
 var pin = '';
 try { pin = localStorage.getItem('pin') || '' } catch (e) {}
-var estado = null, nombreSerie = 'la serie', tMsg;
+var estado = null, nombreSerie = 'la serie', tMsg, abriendo = 0;
 
 function aviso(t) {
   $('msg').textContent = t; $('msg').className = 'ver-msg';
@@ -130,20 +146,20 @@ function pintar(e) {
   var p = e.panel, s = p.serie, r = e.reproductor;
   nombreSerie = s.nombre || 'la serie';
   $('hola').textContent = p.nombre ? 'Hola, ' + p.nombre : 'Control de la TV';
-  $('ver').textContent = '📺 Ver ' + nombreSerie;
-  $('ver').hidden = !!r;
+  var enTV = r ? (r.programa || nombreSerie) : '';
+  pintarProgramas(p, enTV);
   $('mandos').style.opacity = r ? 1 : .4;
   if (r) {
     var est = { reproduciendo: '▶ Viendo ahora', pausa: '⏸ En pausa', fin: '✓ Terminó', cargando: 'Cargando…' }[r.estado] || '';
-    $('ahora').textContent = est + ' · ' + nombreSerie;
-    $('cap').textContent = 'Capítulo ' + r.capitulo;
+    $('ahora').textContent = est + ' · ' + enTV;
+    $('cap').textContent = r.etiqueta || 'Capítulo ' + r.capitulo;
     $('tit').textContent = r.titulo;
     $('progreso').style.width = r.duracion ? Math.min(100, 100 * r.segundo / r.duracion) + '%' : '0';
     $('pp').textContent = r.estado === 'reproduciendo' ? '⏸' : '▶';
   } else {
     $('ahora').textContent = 'La TV está apagada';
-    $('cap').textContent = s.estado === 'fin' ? '¡Ya vio todo! 🎉' : (s.capitulo ? 'Sigue el capítulo ' + s.capitulo : '');
-    $('tit').textContent = s.titulo || '';
+    $('cap').textContent = 'Toca un programa para empezar';
+    $('tit').textContent = '';
     $('progreso').style.width = '0';
     $('pp').textContent = '⏯';
   }
@@ -151,22 +167,7 @@ function pintar(e) {
   $('parlante').textContent = (p.parlante.conectado ? '🔊 ' : '🔇 ') + p.parlante.nombre + (p.parlante.conectado ? ' conectado' : ' sin conectar');
   $('apagado').textContent = p.apagado ? '⏻ Se apaga: ' + p.apagado.dia + ' ' + p.apagado.hora : '';
 
-  var caps = s.capitulos || [], cont = $('caps'), clave = caps.map(function (c) { return c.capitulo + (c.actual ? '*' : c.visto ? 'v' : '') }).join();
-  if (cont.dataset.clave !== clave) {
-    cont.dataset.clave = clave; cont.innerHTML = '';
-    caps.forEach(function (c) {
-      var b = document.createElement('button');
-      b.textContent = c.capitulo; b.className = c.actual ? 'actual' : c.visto ? 'visto' : '';
-      b.title = c.titulo;
-      b.onclick = function () {
-        if (!confirm('¿Ver el capítulo ' + c.capitulo + '?\n\n' + c.titulo)) return;
-        api('POST', '/api/remoto/orden', { orden: 'capitulo', n: c.capitulo })
-          .then(function () { aviso('Poniendo el capítulo ' + c.capitulo + '…'); setTimeout(refrescar, 1500) }).catch(fallo);
-      };
-      cont.appendChild(b);
-    });
-    var act = cont.querySelector('.actual'); if (act) act.scrollIntoView({ block: 'center' });
-  }
+  pintarElegir(p, enTV);
 
   var a = p.alarma;
   if (a && a.mensaje) {
@@ -174,6 +175,109 @@ function pintar(e) {
     $('alarma').style.setProperty('--luz', a.color || '#9141ac');
     $('alarma').hidden = false;
   } else $('alarma').hidden = true;
+}
+
+var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+function dia(f) {
+  var x = f.split('-'), d = new Date(+x[0], x[1] - 1, +x[2]), h = new Date(); h.setHours(0, 0, 0, 0);
+  var n = Math.round((h - d) / 864e5);
+  return n === 0 ? 'Hoy' : n === 1 ? 'Ayer' : n < 7 ? 'El ' + DIAS[d.getDay()] : x[2] + '/' + x[1];
+}
+/* Un botón grande por programa: la serie y los de "programas". */
+function pintarProgramas(p, enTV) {
+  var s = p.serie, lista = [{ que: 'serie', nombre: s.nombre, icono: '🍳',
+    detalle: s.estado === 'fin' ? 'Ya vio todo ✓' : s.capitulo ? 'Capítulo ' + s.capitulo : '' }];
+  (p.programas || []).forEach(function (x) {
+    var d = '';
+    if (x.tipo === 'noticiero') { var e = (x.emisiones || [])[0]; d = e ? dia(e.fecha) + ' · ' + e.nombre : '' }
+    else { var pa = (x.partes || [])[x.parte]; d = x.fin ? 'Ya vio todo ✓' : pa ? pa.titulo : '' }
+    lista.push({ que: x.id, nombre: x.nombre, icono: x.icono || '📺', detalle: d });
+  });
+  var cont = $('progs'), clave = JSON.stringify([lista, enTV]);
+  if (cont.dataset.clave === clave) return;
+  cont.dataset.clave = clave; cont.innerHTML = '';
+  lista.forEach(function (x) {
+    var b = document.createElement('button'), ic = document.createElement('span'), t = document.createElement('span'), sm = document.createElement('small');
+    ic.className = 'ic'; ic.textContent = x.icono; t.textContent = x.nombre;
+    var esta = enTV && enTV === x.nombre;
+    sm.textContent = esta ? '▶ En la TV ahora' : x.detalle;
+    b.className = esta ? 'en-tv' : '';
+    b.appendChild(ic); b.appendChild(t); b.appendChild(sm);
+    b.onclick = function () {
+      if (Date.now() - abriendo < 4000) return;
+      abriendo = Date.now(); aviso('Poniendo ' + x.nombre + ' en la TV…');
+      api('POST', '/api/remoto/ver', { que: x.que }).catch(fallo)
+        .then(function () { setTimeout(refrescar, 4000) });
+    };
+    cont.appendChild(b);
+  });
+}
+
+/* "Elegir qué ver": una pestaña por programa. La serie muestra los números
+   de capítulo; el noticiero, las emisiones; La Voz Kids, sus partes. */
+var pestana = null;
+function pintarElegir(p, enTV) {
+  var progs = [{ que: 'serie', nombre: p.serie.nombre, icono: '🍳' }].concat((p.programas || []).map(function (x) {
+    return { que: x.id, nombre: x.nombre, icono: x.icono || '📺', prog: x } }));
+  if (!pestana) { var tv = progs.filter(function (x) { return x.nombre === enTV })[0]; pestana = (tv || progs[0]).que }
+  var pc = $('pestanas'), clave = JSON.stringify([progs.map(function (x) { return x.que }), pestana]);
+  if (pc.dataset.clave !== clave) {
+    pc.dataset.clave = clave; pc.innerHTML = '';
+    progs.forEach(function (x) {
+      var b = document.createElement('button');
+      b.textContent = x.icono + ' ' + x.nombre; b.className = x.que === pestana ? 'sel' : '';
+      b.onclick = function () { pestana = x.que; pintarElegir(p, enTV) };
+      pc.appendChild(b);
+    });
+  }
+  var actual = progs.filter(function (x) { return x.que === pestana })[0] || progs[0];
+  $('caps').hidden = actual.que !== 'serie'; $('filas').hidden = actual.que === 'serie';
+  if (actual.que === 'serie') return pintarCapitulos(p.serie);
+  var x = actual.prog, filas = [];
+  if (x.tipo === 'noticiero') {
+    (x.emisiones || []).slice(0, 15).forEach(function (e, i) {
+      filas.push({ texto: dia(e.fecha) + ' · ' + e.nombre, nota: e.empezada ? 'A medias' : e.visto ? 'Visto ✓' : i === 0 ? 'El más nuevo' : '',
+        clase: i === 0 ? 'actual' : e.visto ? 'visto' : '', pedir: { que: x.id, v: e.id }, aviso: dia(e.fecha) + ', ' + e.nombre.toLowerCase() });
+    });
+  } else {
+    (x.partes || []).forEach(function (pa, i) {
+      filas.push({ texto: (i + 1) + '. ' + pa.titulo, nota: pa.actual ? (x.seguir ? 'Va en el video ' + x.video : 'Sigue aquí') : pa.vista ? 'Visto ✓' : '',
+        clase: pa.actual ? 'actual' : pa.vista ? 'visto' : '', pedir: pa.actual ? { que: x.id } : { que: x.id, lista: i }, aviso: pa.titulo });
+    });
+  }
+  var cont = $('filas'), cl = JSON.stringify([pestana, filas.map(function (f) { return f.texto + f.nota + f.clase })]);
+  if (cont.dataset.clave === cl) return;
+  cont.dataset.clave = cl; cont.innerHTML = '';
+  if (!filas.length) { cont.textContent = 'Todavía no hay nada para elegir.'; return }
+  filas.forEach(function (f) {
+    var b = document.createElement('button'), t = document.createElement('span'), n = document.createElement('small');
+    t.textContent = f.texto; n.textContent = f.nota; b.className = f.clase;
+    b.appendChild(t); b.appendChild(n);
+    b.onclick = function () {
+      if (!confirm('¿Poner ' + x.nombre + ': ' + f.aviso + '?')) return;
+      aviso('Poniendo ' + f.aviso + ' en la TV…');
+      api('POST', '/api/remoto/ver', f.pedir).then(function () { setTimeout(refrescar, 4000) }).catch(fallo);
+    };
+    cont.appendChild(b);
+  });
+}
+
+function pintarCapitulos(s) {
+  var caps = s.capitulos || [], cont = $('caps'), clave = caps.map(function (c) { return c.capitulo + (c.actual ? '*' : c.visto ? 'v' : '') }).join();
+  if (cont.dataset.clave === clave) return;
+  cont.dataset.clave = clave; cont.innerHTML = '';
+  caps.forEach(function (c) {
+    var b = document.createElement('button');
+    b.textContent = c.capitulo; b.className = c.actual ? 'actual' : c.visto ? 'visto' : '';
+    b.title = c.titulo;
+    b.onclick = function () {
+      if (!confirm('¿Ver el capítulo ' + c.capitulo + '?\n\n' + c.titulo)) return;
+      api('POST', '/api/remoto/orden', { orden: 'capitulo', n: c.capitulo })
+        .then(function () { aviso('Poniendo el capítulo ' + c.capitulo + '…'); setTimeout(refrescar, 1500) }).catch(fallo);
+    };
+    cont.appendChild(b);
+  });
+  var act = cont.querySelector('.actual'); if (act) act.scrollIntoView({ block: 'nearest' });
 }
 
 function refrescar() {
@@ -197,11 +301,6 @@ document.querySelectorAll('[data-v]').forEach(function (b) {
       .then(function (r) { $('vol').textContent = r.volumen + '%' }).catch(fallo);
   };
 });
-$('ver').onclick = function () {
-  $('ver').disabled = true; aviso('Abriendo ' + nombreSerie + ' en la TV…');
-  api('POST', '/api/remoto/ver-serie').catch(fallo)
-    .then(function () { setTimeout(function () { $('ver').disabled = false; refrescar() }, 6000) });
-};
 $('alarma-ok').onclick = function () {
   api('POST', '/api/remoto/alarma/confirmar').then(function () { $('alarma').hidden = true }).catch(fallo);
 };

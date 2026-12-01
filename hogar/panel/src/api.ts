@@ -40,6 +40,20 @@ export interface AlarmaSonando {
   ultimo_aviso: string
 }
 
+// Otros programas (ver programas.go): "en_orden" (La Voz Kids) o "noticiero".
+export interface Programa {
+  id: string
+  nombre: string
+  icono: string
+  tipo: 'en_orden' | 'noticiero'
+  partes?: { titulo: string; total: number; vista: boolean; actual: boolean }[]
+  parte: number
+  video: number
+  seguir: boolean
+  fin: boolean
+  emisiones?: { id: string; nombre: string; fecha: string; visto: boolean; empezada: boolean }[]
+}
+
 export interface Estado {
   nombre: string
   serie: {
@@ -51,6 +65,7 @@ export interface Estado {
     capitulos: Capitulo[] | null
   }
   musica: { titulo: string }
+  programas: Programa[] | null
   parlante: { nombre: string; conectado: boolean }
   apagado: { hora: string; dia: string } | null
   alarma: AlarmaSonando | null
@@ -88,4 +103,18 @@ export const NOMBRES_DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 export function textoDias(d: number[] | null) {
   if (!d || d.length === 0 || d.length === 7) return 'Todos los días'
   return d.map((x) => NOMBRES_DIAS[x]).join(', ')
+}
+
+const DIAS_LARGOS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+
+// "2026-11-27" → "Hoy" / "Ayer" / "El jueves 27"
+export function diaNoticiero(fecha: string, hoy = new Date()) {
+  const [a, m, d] = fecha.split('-').map(Number)
+  const f = new Date(a, m - 1, d)
+  const h = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())
+  const dias = Math.round((h.getTime() - f.getTime()) / 86_400_000)
+  if (dias === 0) return 'Hoy'
+  if (dias === 1) return 'Ayer'
+  if (dias > 1 && dias < 7) return `El ${DIAS_LARGOS[f.getDay()]} ${d}`
+  return `${d}/${m}`
 }

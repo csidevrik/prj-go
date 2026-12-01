@@ -25,6 +25,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -40,9 +41,13 @@ type ordenControl struct {
 	Seq   int64  `json:"seq"`
 	Orden string `json:"orden"`
 	N     int    `json:"n,omitempty"`
+	// Ruta: para la orden "ir" (cambiar de programa); la pone el servidor.
+	Ruta string `json:"ruta,omitempty"`
 }
 
 type estadoReproductor struct {
+	Programa string `json:"programa,omitempty"` // vacío = la serie
+	Etiqueta string `json:"etiqueta,omitempty"` // p. ej. "Primera emisión"; vacío = "Capítulo N"
 	Capitulo int    `json:"capitulo"`
 	Titulo   string `json:"titulo"`
 	Estado   string `json:"estado"` // reproduciendo | pausa | fin | cargando
@@ -163,9 +168,9 @@ func cambiarVolumen(cambio int) (int, error) {
 	return v, nil
 }
 
-// abrirSerieEnPC abre el reproductor de la serie en el PC, si no está abierto.
-// Es una variable para poder reemplazarla en las pruebas.
-var abrirSerieEnPC = func(cfg *Config) error {
+// abrirEnPC abre en el PC una página del panel (p. ej. "/serie/"), si no hay
+// un reproductor abierto. Es una variable para reemplazarla en las pruebas.
+var abrirEnPC = func(cfg *Config, ruta string) error {
 	encenderPantalla()
 	if !reservarApertura() {
 		return nil
@@ -177,7 +182,7 @@ var abrirSerieEnPC = func(cfg *Config) error {
 	}
 	marcarSalidaNormal(cfg.TV.Perfil)
 	args := []string{"--profile-directory=" + cfg.TV.Perfil,
-		"--app=http://" + direccionPanel + "/serie/", "--start-fullscreen",
+		"--app=http://" + direccionPanel + ruta, "--start-fullscreen",
 		"--no-first-run", "--no-default-browser-check",
 		"--autoplay-policy=no-user-gesture-required"}
 	if cfg.TV.SinKeyring {
@@ -189,6 +194,40 @@ var abrirSerieEnPC = func(cfg *Config) error {
 		return fmt.Errorf("no se pudo abrir Chrome en el PC: %w", err)
 	}
 	return cmd.Process.Release()
+}
+
+func abrirSerieEnPC(cfg *Config) error { return abrirEnPC(cfg, "/serie/") }
+
+var reIDVideo = regexp.MustCompile(`^[\w-]{11}$`)
+
+// rutaDe: la página del panel para "serie" o el id de un programa.
+func rutaDe(cfg *Config, que string) (string, string, bool) {
+	if que == "" || que == "serie" {
+		return "/serie/", cfg.Serie.Nombre, true
+	}
+	for _, p := range cfg.Programas {
+		if p.ID == que {
+			return "/programa/" + url.PathEscape(p.ID) + "/", p.Nombre, true
+		}
+	}
+	return "", "", false
+}
+
+// verEnPC pone un programa en la TV: si ya hay un reproductor abierto, le
+// pide que cambie de página; si no, abre Chrome. extra: "?v=..." o
+// "?lista=N" para empezar en una emisión o parte (ver paginaPrograma).
+func verEnPC(cfg *Config, que, extra string) error {
+	ruta, nombre, ok := rutaDe(cfg, que)
+	if !ok {
+		return fmt.Errorf("no conozco el programa %q", que)
+	}
+	ruta += extra
+	log.Printf("📱 Ver %s (pedido desde la tablet)", nombre)
+	if reproductorAbierto() {
+		publicarOrden(ordenControl{Orden: "ir", Ruta: ruta})
+		return nil
+	}
+	return abrirEnPC(cfg, ruta)
 }
 
 // ── Servidor remoto (red local) ───────────────────────────────────────────
@@ -311,15 +350,45 @@ func manejadorRemoto(cfg *Config) http.Handler {
 				return
 			}
 		} else if !reproductorAbierto() {
-			http.Error(w, "La serie no está abierta en el PC. Toca «Ver "+cfg.Serie.Nombre+"».", http.StatusConflict)
+			http.Error(w, "No hay nada abierto en la TV. Toca un programa para empezar.", http.StatusConflict)
 			return
 		}
 		log.Printf("📱 Orden remota: %s %d", o.Orden, o.N)
 		responderJSON(w, publicarOrden(o))
 	})
 	api.HandleFunc("POST /api/remoto/ver-serie", func(w http.ResponseWriter, r *http.Request) {
-		log.Println("📱 Ver la serie (pedido desde la tablet)")
-		if err := abrirSerieEnPC(cfg); err != nil {
+		if err := verEnPC(cfg, "serie", ""); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// Ver un programa: {"que": "serie"} o {"que": "<id del programa>"}.
+	api.HandleFunc("POST /api/remoto/ver", func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			Que   string `json:"que"`
+			V     string `json:"v"`     // noticiero: id de la emisión
+			Lista *int   `json:"lista"` // en_orden: parte desde donde empezar
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 512)).Decode(&p); err != nil {
+			http.Error(w, "datos inválidos", http.StatusBadRequest)
+			return
+		}
+		if _, _, ok := rutaDe(cfg, p.Que); !ok {
+			http.Error(w, "no conozco ese programa", http.StatusBadRequest)
+			return
+		}
+		extra := ""
+		switch {
+		case p.V != "" && reIDVideo.MatchString(p.V):
+			extra = "?v=" + p.V
+		case p.V != "":
+			http.Error(w, "emisión inválida", http.StatusBadRequest)
+			return
+		case p.Lista != nil && *p.Lista >= 0 && *p.Lista < 100:
+			extra = fmt.Sprintf("?lista=%d", *p.Lista)
+		}
+		if err := verEnPC(cfg, p.Que, extra); err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
