@@ -1,0 +1,32 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Para abrir BaldPhone con el botón "Mis aplicaciones" (Android 11+). -->
+    <queries>
+        <package android:name="com.bald.uriah.baldphone"/>
+    </queries>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application
+        android:label="Mi TV"
+        android:icon="@mipmap/icono"
+        android:roundIcon="@mipmap/icono"
+        android:usesCleartextTraffic="true"
+        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar.Fullscreen">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Pantalla de inicio de la tablet: es lo único que Android Go 10
+                 abre solo al encender (bloquea que otras apps se abran solas). -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.HOME"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
