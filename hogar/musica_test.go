@@ -44,3 +44,26 @@ func TestResultadosDeCanal(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestSumarCancionesNoQuita(t *testing.T) {
+	viejas := []Cancion{
+		{ID: "a", Titulo: "El Triste", Artista: "José José"},
+		{ID: "b", Titulo: "Almohada", Artista: "José José"},
+	}
+	nuevas := []Cancion{
+		{ID: "b", Titulo: "Almohada", Artista: "José José"},  // mismo id
+		{ID: "x", Titulo: "El triste", Artista: "José José"}, // mismo título, otro video
+		{ID: "c", Titulo: "Lo Dudo", Artista: "José José"},   // nueva
+	}
+	got := sumarCanciones(viejas, nuevas)
+	ids := []string{}
+	for _, c := range got {
+		ids = append(ids, c.ID)
+	}
+	if strings.Join(ids, ",") != "a,b,c" {
+		t.Errorf("sumarCanciones = %v, quería a,b,c", ids)
+	}
+	if got := sumarCanciones(viejas, nil); len(got) != 2 {
+		t.Errorf("con búsqueda vacía quedaron %d, quería 2", len(got))
+	}
+}

@@ -212,11 +212,10 @@ func actualizarMusica(cfg *Config, forzar bool) error {
 			continue
 		}
 		cs, err := buscarCanciones(a)
-		// Lo encontrado se guarda aunque haya fallado a medias, si es más
-		// de lo que ya había.
-		if len(cs) > len(c.Canciones[idArtista(a.Nombre)]) || (err == nil && len(cs) > 0) {
+		// Lo encontrado se suma a lo que ya había (aunque la búsqueda haya
+		// fallado a medias); nunca se quitan canciones.
+		if len(cs) > 0 {
 			nuevas[idArtista(a.Nombre)] = cs
-			log.Printf("🎵 %s: %d canciones", a.Nombre, len(cs))
 		}
 		if err != nil {
 			log.Printf("⚠️  Música de %s: %v", a.Nombre, err)
@@ -229,7 +228,9 @@ func actualizarMusica(cfg *Config, forzar bool) error {
 	defer muMusica.Unlock()
 	c = cargarMusica()
 	for k, v := range nuevas {
-		c.Canciones[k] = v
+		antes := len(c.Canciones[k])
+		c.Canciones[k] = sumarCanciones(c.Canciones[k], v)
+		log.Printf("🎵 %s: %d canciones (%+d)", k, len(c.Canciones[k]), len(c.Canciones[k])-antes)
 	}
 	completo := true
 	for _, a := range cfg.Musica.Artistas {
@@ -241,6 +242,26 @@ func actualizarMusica(cfg *Config, forzar bool) error {
 		c.Actualizado = time.Now()
 	}
 	return escribirJSON(rutaMusica(), c)
+}
+
+// sumarCanciones: las que ya había, en su orden, más las nuevas que no estén
+// repetidas (mismo id o mismo título). Nunca quita ninguna.
+func sumarCanciones(viejas, nuevas []Cancion) []Cancion {
+	out := append([]Cancion(nil), viejas...)
+	vistos := map[string]bool{}
+	for _, c := range viejas {
+		vistos[c.ID] = true
+		vistos[claveCancion(c.Artista, c.Titulo)] = true
+	}
+	for _, c := range nuevas {
+		clave := claveCancion(c.Artista, c.Titulo)
+		if vistos[c.ID] || vistos[clave] {
+			continue
+		}
+		vistos[c.ID], vistos[clave] = true, true
+		out = append(out, c)
+	}
+	return out
 }
 
 // cancionesDe: las de un artista, o de todos si id == "todos".
