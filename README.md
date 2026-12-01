@@ -1,4 +1,4 @@
-# Control (Kotlin)
+# Mi TV (control remoto en Kotlin)
 
 App Android mínima para la tablet de mamá (Alcatel 9013A, Android 10 Go):
 abre el control remoto de `hogar` a pantalla completa, con el botón

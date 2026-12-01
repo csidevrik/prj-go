@@ -3,8 +3,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <application
-        android:label="Control (Kotlin)"
-        android:icon="@android:drawable/sym_def_app_icon"
+        android:label="Mi TV"
+        android:icon="@mipmap/icono"
+        android:roundIcon="@mipmap/icono"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar.Fullscreen">
         <activity
