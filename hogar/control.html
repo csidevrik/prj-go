@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="generator" content="hogar-control">
+<meta name="theme-color" content="#1e1e1e">
+<title>Control</title>
+<style>
+:root{--fondo:#f6f5f4;--tarjeta:#fff;--texto:#1e1e1e;--suave:#5e5c64;--acento:#3584e4;--verde:#2ec27e;--rojo:#e01b24;--borde:#deddda}
+@media (prefers-color-scheme:dark){:root{--fondo:#1e1e1e;--tarjeta:#303030;--texto:#fff;--suave:#c0bfbc;--borde:#454545}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--fondo);color:var(--texto);font-family:Cantarell,Roboto,sans-serif}
+body{padding:16px;max-width:720px;margin:0 auto;user-select:none}
+h1{font-size:26px;margin:4px 0 14px}
+.tarjeta{background:var(--tarjeta);border:1px solid var(--borde);border-radius:18px;padding:16px;margin-bottom:14px}
+.ahora{font-size:20px;color:var(--suave);margin:0}
+.cap{font-size:30px;font-weight:800;margin:4px 0}
+.tit{font-size:18px;color:var(--suave);margin:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.barra{height:10px;background:var(--borde);border-radius:5px;margin-top:12px;overflow:hidden}
+.barra>div{height:100%;background:var(--acento);width:0}
+button{font-family:inherit;font-weight:800;color:var(--texto);background:var(--tarjeta);border:2px solid var(--borde);
+  border-radius:20px;font-size:22px;padding:14px 8px;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.96);background:var(--borde)}
+button:disabled{opacity:.4}
+.fila{display:grid;gap:12px;margin-bottom:12px}
+.f3{grid-template-columns:1fr 1.4fr 1fr}.f2{grid-template-columns:1fr 1fr}
+.grande{font-size:52px;padding:18px 0;line-height:1}
+.play{background:var(--acento);border-color:var(--acento);color:#fff}
+.ver{width:100%;margin-bottom:12px;background:var(--verde);border-color:var(--verde);color:#fff;font-size:28px;padding:22px}
+.vol{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
+.vol span{font-size:26px;font-weight:800;min-width:90px;text-align:center}
+.caps{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;max-height:260px;overflow-y:auto}
+.caps button{font-size:20px;padding:12px 0;border-radius:14px}
+.caps .visto{color:var(--suave);opacity:.6}
+.caps .actual{background:var(--acento);border-color:var(--acento);color:#fff}
+.info{display:flex;justify-content:space-between;font-size:17px;color:var(--suave);gap:10px;flex-wrap:wrap}
+#msg{position:fixed;left:16px;right:16px;bottom:16px;background:#000c;color:#fff;font-size:20px;padding:14px 18px;border-radius:14px;
+  text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
+#msg.ver-msg{opacity:1}
+.capa{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;
+  background:var(--fondo);padding:24px;text-align:center;z-index:5}
+.capa[hidden]{display:none}
+#pin input{font-size:44px;width:240px;text-align:center;letter-spacing:10px;padding:10px;border-radius:16px;border:2px solid var(--borde);
+  background:var(--tarjeta);color:var(--texto)}
+#alarma{background:#1a0026;color:#fff;box-shadow:inset 0 0 18vw 6vw var(--luz,#9141ac);animation:latido 1.6s ease-in-out infinite}
+@keyframes latido{50%{box-shadow:inset 0 0 6vw 2vw var(--luz,#9141ac)}}
+#alarma p{font-size:36px;font-weight:800;margin:0;max-width:20ch}
+#alarma button{background:var(--verde);border:0;color:#fff;font-size:34px;padding:20px 36px}
+</style></head>
+<body>
+<h1 id="hola">Control de la TV</h1>
+
+<div class="tarjeta" id="sonando">
+  <p class="ahora" id="ahora">Conectando…</p>
+  <p class="cap" id="cap"></p>
+  <p class="tit" id="tit"></p>
+  <div class="barra"><div id="progreso"></div></div>
+</div>
+
+<button class="ver" id="ver" hidden>📺 Ver la serie</button>
+
+<div id="mandos">
+  <div class="fila f3">
+    <button class="grande" data-o="retroceder" aria-label="Retroceder">⏪</button>
+    <button class="grande play" id="pp" aria-label="Reproducir o pausar">⏯</button>
+    <button class="grande" data-o="adelantar" aria-label="Adelantar">⏩</button>
+  </div>
+  <div class="fila f2">
+    <button data-o="anterior">⏮ Anterior</button>
+    <button data-o="siguiente">Siguiente ⏭</button>
+  </div>
+</div>
+
+<div class="tarjeta vol">
+  <button class="grande" data-v="-5" aria-label="Bajar volumen">🔉</button>
+  <span id="vol">–</span>
+  <button class="grande" data-v="5" aria-label="Subir volumen">🔊</button>
+</div>
+
+<div class="tarjeta">
+  <p class="ahora" style="margin-bottom:10px">Elegir capítulo</p>
+  <div class="caps" id="caps"></div>
+</div>
+
+<div class="info"><span id="parlante"></span><span id="apagado"></span></div>
+
+<div class="capa" id="pin" hidden>
+  <h1>Escribe el PIN del PC</h1>
+  <input id="pin-in" inputmode="numeric" maxlength="6" autocomplete="off">
+  <button class="play" id="pin-ok" style="padding:16px 48px">Entrar</button>
+  <p class="ahora">Lo ves en el PC con: <b>hogar remoto</b></p>
+</div>
+
+<div class="capa" id="alarma" hidden>
+  <div style="font-size:90px">⏰</div>
+  <p id="alarma-msg"></p>
+  <button id="alarma-ok">✓ Sí, ya lo hice</button>
+</div>
+
+<div id="msg"></div>
+
+<script>
+var $ = function (id) { return document.getElementById(id) };
+var pin = '';
+try { pin = localStorage.getItem('pin') || '' } catch (e) {}
+var estado = null, nombreSerie = 'la serie', tMsg;
+
+function aviso(t) {
+  $('msg').textContent = t; $('msg').className = 'ver-msg';
+  clearTimeout(tMsg); tMsg = setTimeout(function () { $('msg').className = '' }, 3500);
+}
+function pedirPIN() { $('pin').hidden = false; $('pin-in').value = ''; $('pin-in').focus() }
+
+function api(metodo, ruta, cuerpo) {
+  return fetch(ruta, {
+    method: metodo, cache: 'no-store',
+    headers: { 'X-PIN': pin, 'Content-Type': 'application/json' },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined
+  }).then(function (r) {
+    if (r.status === 401) { pedirPIN(); throw new Error('') }
+    if (!r.ok) return r.text().then(function (t) { throw new Error(t.trim() || 'Error ' + r.status) });
+    return r.status === 204 ? null : r.json();
+  });
+}
+function fallo(e) { if (e.message) aviso(e.message) }
+
+function mmss(s) { s = Math.max(0, s | 0); return (s / 60 | 0) + ':' + ('0' + s % 60).slice(-2) }
+
+function pintar(e) {
+  estado = e;
+  var p = e.panel, s = p.serie, r = e.reproductor;
+  nombreSerie = s.nombre || 'la serie';
+  $('hola').textContent = p.nombre ? 'Hola, ' + p.nombre : 'Control de la TV';
+  $('ver').textContent = '📺 Ver ' + nombreSerie;
+  $('ver').hidden = !!r;
+  $('mandos').style.opacity = r ? 1 : .4;
+  if (r) {
+    var est = { reproduciendo: '▶ Viendo ahora', pausa: '⏸ En pausa', fin: '✓ Terminó', cargando: 'Cargando…' }[r.estado] || '';
+    $('ahora').textContent = est + ' · ' + nombreSerie;
+    $('cap').textContent = 'Capítulo ' + r.capitulo;
+    $('tit').textContent = r.titulo;
+    $('progreso').style.width = r.duracion ? Math.min(100, 100 * r.segundo / r.duracion) + '%' : '0';
+    $('pp').textContent = r.estado === 'reproduciendo' ? '⏸' : '▶';
+  } else {
+    $('ahora').textContent = 'La TV está apagada';
+    $('cap').textContent = s.estado === 'fin' ? '¡Ya vio todo! 🎉' : (s.capitulo ? 'Sigue el capítulo ' + s.capitulo : '');
+    $('tit').textContent = s.titulo || '';
+    $('progreso').style.width = '0';
+    $('pp').textContent = '⏯';
+  }
+  $('vol').textContent = e.volumen >= 0 ? e.volumen + '%' : '–';
+  $('parlante').textContent = (p.parlante.conectado ? '🔊 ' : '🔇 ') + p.parlante.nombre + (p.parlante.conectado ? ' conectado' : ' sin conectar');
+  $('apagado').textContent = p.apagado ? '⏻ Se apaga: ' + p.apagado.dia + ' ' + p.apagado.hora : '';
+
+  var caps = s.capitulos || [], cont = $('caps'), clave = caps.map(function (c) { return c.capitulo + (c.actual ? '*' : c.visto ? 'v' : '') }).join();
+  if (cont.dataset.clave !== clave) {
+    cont.dataset.clave = clave; cont.innerHTML = '';
+    caps.forEach(function (c) {
+      var b = document.createElement('button');
+      b.textContent = c.capitulo; b.className = c.actual ? 'actual' : c.visto ? 'visto' : '';
+      b.title = c.titulo;
+      b.onclick = function () {
+        if (!confirm('¿Ver el capítulo ' + c.capitulo + '?\n\n' + c.titulo)) return;
+        api('POST', '/api/remoto/orden', { orden: 'capitulo', n: c.capitulo })
+          .then(function () { aviso('Poniendo el capítulo ' + c.capitulo + '…'); setTimeout(refrescar, 1500) }).catch(fallo);
+      };
+      cont.appendChild(b);
+    });
+    var act = cont.querySelector('.actual'); if (act) act.scrollIntoView({ block: 'center' });
+  }
+
+  var a = p.alarma;
+  if (a && a.mensaje) {
+    $('alarma-msg').textContent = a.mensaje;
+    $('alarma').style.setProperty('--luz', a.color || '#9141ac');
+    $('alarma').hidden = false;
+  } else $('alarma').hidden = true;
+}
+
+function refrescar() {
+  if (!pin) { pedirPIN(); return }
+  api('GET', '/api/remoto/estado').then(pintar).catch(function (e) {
+    if (e.message) { $('ahora').textContent = 'Sin conexión con el PC'; $('cap').textContent = ''; $('tit').textContent = '' }
+  });
+}
+
+function orden(o) {
+  api('POST', '/api/remoto/orden', { orden: o }).then(function () { setTimeout(refrescar, 900) }).catch(fallo);
+}
+document.querySelectorAll('[data-o]').forEach(function (b) { b.onclick = function () { orden(b.dataset.o) } });
+$('pp').onclick = function () {
+  var r = estado && estado.reproductor;
+  orden(r && r.estado === 'reproduciendo' ? 'pausa' : 'play');
+};
+document.querySelectorAll('[data-v]').forEach(function (b) {
+  b.onclick = function () {
+    api('POST', '/api/remoto/volumen', { cambio: +b.dataset.v })
+      .then(function (r) { $('vol').textContent = r.volumen + '%' }).catch(fallo);
+  };
+});
+$('ver').onclick = function () {
+  $('ver').disabled = true; aviso('Abriendo ' + nombreSerie + ' en la TV…');
+  api('POST', '/api/remoto/ver-serie').catch(fallo)
+    .then(function () { setTimeout(function () { $('ver').disabled = false; refrescar() }, 6000) });
+};
+$('alarma-ok').onclick = function () {
+  api('POST', '/api/remoto/alarma/confirmar').then(function () { $('alarma').hidden = true }).catch(fallo);
+};
+$('pin-ok').onclick = function () {
+  pin = $('pin-in').value.trim();
+  try { localStorage.setItem('pin', pin) } catch (e) {}
+  $('pin').hidden = true; refrescar();
+};
+$('pin-in').onkeydown = function (e) { if (e.key === 'Enter') $('pin-ok').click() };
+
+refrescar();
+setInterval(function () { if (!document.hidden && $('pin').hidden) refrescar() }, 3000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) refrescar() });
+</script>
+</body></html>
