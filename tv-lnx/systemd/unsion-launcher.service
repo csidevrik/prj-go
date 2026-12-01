@@ -1,5 +1,5 @@
 [Unit]
-Description=Unision TV Launcher para Mamá Elvia
+Description=Unision TV Launcher para Mamá
 After=graphical-session.target
 Wants=graphical-session.target
 
