@@ -167,14 +167,70 @@ type estadoRemoto struct {
 	Volumen     int                `json:"volumen"`     // -1 = no se sabe
 }
 
-// deRedLocal: solo equipos de la casa (o el propio PC).
+// deRedLocal: solo el propio PC o equipos de la red de la casa, es decir,
+// de una red conectada directamente a una interfaz física del PC. No basta
+// con que la IP sea "privada": hay routers que usan rangos públicos (p. ej.
+// 192.169.x.x) y las VPN entregan IPs privadas de otras redes.
 func deRedLocal(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return false
 	}
-	ip := net.ParseIP(host)
-	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
+	return ipDeLaCasa(net.ParseIP(host), redesDeLaCasa())
+}
+
+func ipDeLaCasa(ip net.IP, redes []*net.IPNet) bool {
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		return true
+	}
+	for _, n := range redes {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// redesCasa: las redes de las interfaces de red reales (cable o WiFi), sin
+// loopback, VPN (punto a punto) ni redes virtuales de Docker o libvirt.
+// redesDeLaCasa se reemplaza en las pruebas.
+var redesDeLaCasa = redesCasa
+
+func redesCasa() []*net.IPNet {
+	var redes []*net.IPNet
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 || i.Flags&net.FlagPointToPoint != 0 {
+			continue
+		}
+		if interfazVirtual(i.Name) {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.IsLinkLocalUnicast() {
+				continue
+			}
+			if uno, bits := n.Mask.Size(); uno == bits {
+				continue // /32 o /128: típico de VPN
+			}
+			redes = append(redes, n)
+		}
+	}
+	return redes
+}
+
+func interfazVirtual(nombre string) bool {
+	for _, p := range []string{"docker", "br-", "veth", "virbr", "podman", "cni", "flannel", "tun", "tap", "wg", "gpd"} {
+		if strings.HasPrefix(nombre, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func manejadorRemoto(cfg *Config) http.Handler {
@@ -328,9 +384,8 @@ func nuevoPIN() string {
 
 func ipsLocales() []string {
 	var ips []string
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
+	for _, n := range redesCasa() {
+		if n.IP.To4() != nil {
 			ips = append(ips, n.IP.String())
 		}
 	}

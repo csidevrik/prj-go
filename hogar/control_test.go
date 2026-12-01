@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -22,6 +23,8 @@ func cfgRemoto(t *testing.T) *Config {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
 	reiniciarControl()
+	_, casa, _ := net.ParseCIDR("192.168.1.0/24")
+	redesDeLaCasa = func() []*net.IPNet { return []*net.IPNet{casa} }
 	cfg := defaultConfig()
 	cfg.Remoto.Activo, cfg.Remoto.PIN = true, "123456"
 	return cfg
@@ -186,5 +189,27 @@ func TestNuevoPIN(t *testing.T) {
 		if p := nuevoPIN(); !re.MatchString(p) {
 			t.Fatalf("PIN %q no tiene 6 dígitos", p)
 		}
+	}
+}
+
+func TestIPDeLaCasa(t *testing.T) {
+	_, casa, _ := net.ParseCIDR("192.169.100.187/24") // router con rango no privado
+	redes := []*net.IPNet{casa}
+	casos := map[string]bool{
+		"192.169.100.50": true, // tablet en el WiFi de la casa
+		"127.0.0.1":      true, // el propio PC
+		"::1":            true,
+		"fe80::1":        true,
+		"10.200.200.9":   false, // alguien de la VPN
+		"192.168.1.20":   false, // red privada que no es la de la casa
+		"8.8.8.8":        false,
+	}
+	for ip, want := range casos {
+		if got := ipDeLaCasa(net.ParseIP(ip), redes); got != want {
+			t.Errorf("ipDeLaCasa(%s) = %v, quería %v", ip, got, want)
+		}
+	}
+	if ipDeLaCasa(nil, redes) {
+		t.Error("IP nula aceptada")
 	}
 }
