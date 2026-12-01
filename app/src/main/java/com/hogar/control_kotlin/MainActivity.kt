@@ -1,6 +1,7 @@
 package com.hogar.control_kotlin
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -10,7 +11,6 @@ import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -29,6 +29,10 @@ private const val DIRECCION = "http://192.169.100.187:8771/"
 private const val MAC_PC = "e8:6a:64:f5:16:13"
 private const val BROADCAST_CASA = "192.169.100.255"
 
+// Mi TV es la pantalla de inicio; el botón "Mis aplicaciones" abre el inicio
+// de antes (BaldPhone) para llamadas y demás apps.
+private const val INICIO_ANTERIOR = "com.bald.uriah.baldphone"
+
 private const val REVISAR_CADA_MS = 10_000L      // con el PC encendido
 private const val REVISAR_ENCENDIENDO_MS = 3_000L // mientras arranca
 private const val ESPERA_MAXIMA_MS = 3 * 60_000L  // lo que puede tardar en arrancar
@@ -46,8 +50,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Mantener la pantalla encendida mientras la app está abierta.
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Sin FLAG_KEEP_SCREEN_ON: como pantalla de inicio está siempre al
+        // frente y la tablet nunca se apagaría. La pantalla se apaga sola
+        // según Ajustes (5 minutos).
 
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -56,9 +61,14 @@ class MainActivity : Activity() {
         }
         apagado = pantallaApagado()
 
-        setContentView(FrameLayout(this).apply {
+        val contenido = FrameLayout(this).apply {
             addView(web)
             addView(apagado)
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(contenido, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(barraInferior())
         })
         mostrarApagado(false)
     }
@@ -150,6 +160,36 @@ class MainActivity : Activity() {
             }
         }
         return enviado
+    }
+
+    // ---- Botón "Mis aplicaciones" ----
+
+    private fun barraInferior(): View = Button(this).apply {
+        text = "📱  Mis aplicaciones"
+        isAllCaps = false
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(Color.parseColor("#241f31"))
+        background = GradientDrawable().apply { setColor(Color.parseColor("#deddda")) }
+        setPadding(0, dp(14), 0, dp(14))
+        setOnClickListener { abrirInicioAnterior() }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun abrirInicioAnterior() {
+        val i = packageManager.getLaunchIntentForPackage(INICIO_ANTERIOR)
+            ?: Intent(android.provider.Settings.ACTION_HOME_SETTINGS) // sin BaldPhone: elegir otro inicio
+        try {
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            // nada que abrir
+        }
+    }
+
+    // Al tocar ○ (Inicio) estando ya aquí: volver a la primera página del control.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && encendido == true && web.url != DIRECCION) web.loadUrl(DIRECCION)
     }
 
     // ---- Pantalla "el PC está apagado" ----
