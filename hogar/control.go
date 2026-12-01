@@ -57,6 +57,34 @@ var control struct {
 	orden ordenControl
 	repro estadoReproductor
 	visto time.Time // última vez que el reproductor consultó
+	// abriendo: cuándo se mandó abrir el reproductor y todavía no responde.
+	// Chrome tarda en arrancar; mientras tanto no se abre otra ventana.
+	abriendo time.Time
+}
+
+// esperaApertura: cuánto se espera a que el reproductor recién abierto responda
+// antes de permitir abrir otra ventana.
+const esperaApertura = 45 * time.Second
+
+// reservarApertura: true si hay que abrir el reproductor ahora; false si ya
+// está abierto o se está abriendo (p. ej. tocaron el botón varias veces).
+func reservarApertura() bool {
+	control.Lock()
+	defer control.Unlock()
+	if time.Since(control.visto) < 6*time.Second {
+		return false
+	}
+	if !control.abriendo.IsZero() && time.Since(control.abriendo) < esperaApertura {
+		return false
+	}
+	control.abriendo = time.Now()
+	return true
+}
+
+func cancelarApertura() {
+	control.Lock()
+	control.abriendo = time.Time{}
+	control.Unlock()
 }
 
 // ordenesValidas: las que entiende el reproductor (ver plantillaSerie).
@@ -85,6 +113,7 @@ func rutasReproductor(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/control/orden", func(w http.ResponseWriter, r *http.Request) {
 		control.Lock()
 		control.visto = time.Now()
+		control.abriendo = time.Time{} // ya abrió
 		o := control.orden
 		control.Unlock()
 		w.Header().Set("Content-Type", "application/json")
@@ -99,6 +128,7 @@ func rutasReproductor(mux *http.ServeMux) {
 		}
 		control.Lock()
 		control.repro, control.visto = e, time.Now()
+		control.abriendo = time.Time{}
 		control.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -137,11 +167,12 @@ func cambiarVolumen(cambio int) (int, error) {
 // Es una variable para poder reemplazarla en las pruebas.
 var abrirSerieEnPC = func(cfg *Config) error {
 	encenderPantalla()
-	if reproductorAbierto() {
+	if !reservarApertura() {
 		return nil
 	}
 	chrome, err := findChrome()
 	if err != nil {
+		cancelarApertura()
 		return err
 	}
 	marcarSalidaNormal(cfg.TV.Perfil)
@@ -154,6 +185,7 @@ var abrirSerieEnPC = func(cfg *Config) error {
 	}
 	cmd := exec.Command(chrome, args...)
 	if err := cmd.Start(); err != nil {
+		cancelarApertura()
 		return fmt.Errorf("no se pudo abrir Chrome en el PC: %w", err)
 	}
 	return cmd.Process.Release()

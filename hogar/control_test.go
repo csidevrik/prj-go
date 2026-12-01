@@ -14,7 +14,7 @@ import (
 // reiniciarControl deja el estado del control como recién arrancado.
 func reiniciarControl() {
 	control.Lock()
-	control.orden, control.repro, control.visto = ordenControl{}, estadoReproductor{}, time.Time{}
+	control.orden, control.repro, control.visto, control.abriendo = ordenControl{}, estadoReproductor{}, time.Time{}, time.Time{}
 	control.Unlock()
 }
 
@@ -211,5 +211,38 @@ func TestIPDeLaCasa(t *testing.T) {
 	}
 	if ipDeLaCasa(nil, redes) {
 		t.Error("IP nula aceptada")
+	}
+}
+
+// Tocar "Ver la serie" varias veces seguidas abre una sola ventana.
+func TestReservarAperturaUnaSolaVentana(t *testing.T) {
+	reiniciarControl()
+	defer reiniciarControl()
+	if !reservarApertura() {
+		t.Fatal("la primera vez debe abrir")
+	}
+	for i := 0; i < 3; i++ {
+		if reservarApertura() {
+			t.Fatalf("toque %d: abrió otra ventana mientras Chrome arrancaba", i+2)
+		}
+	}
+	// El reproductor responde: está abierto, tampoco se abre otra.
+	mux := http.NewServeMux()
+	rutasReproductor(mux)
+	mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/control/orden", nil))
+	if reservarApertura() {
+		t.Fatal("abrió otra ventana con el reproductor ya abierto")
+	}
+	// La cerraron hace rato: se puede volver a abrir.
+	control.Lock()
+	control.visto = time.Now().Add(-time.Minute)
+	control.Unlock()
+	if !reservarApertura() {
+		t.Fatal("no deja volver a abrir después de cerrarla")
+	}
+	// Si Chrome no llegó a abrir (falló), se puede intentar de nuevo.
+	cancelarApertura()
+	if !reservarApertura() {
+		t.Fatal("no deja reintentar después de un fallo")
 	}
 }
